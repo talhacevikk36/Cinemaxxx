@@ -36,6 +36,7 @@ fun CinemaxxApp() {
     val prefs = remember { Prefs(ctx) }
     var screen by remember { mutableStateOf<Screen>(Screen.Splash) }
     var selected by remember { mutableStateOf<List<DetectedApp>>(emptyList()) }
+    var extras by remember { mutableStateOf<List<Extra>>(emptyList()) }
     var appIds by remember { mutableStateOf<Map<String, List<Int>>>(emptyMap()) }
     var rows by remember { mutableStateOf<List<Pair<String, List<Item>>>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -84,17 +85,21 @@ fun CinemaxxApp() {
             Screen.Splash -> SplashScreen {
                 val saved = prefs.selected()
                 val det = detectApps(ctx).filter { it.known.id in saved }
-                if (det.isNotEmpty()) { selected = det; screen = Screen.Home } else screen = Screen.Picker
+                if (det.isNotEmpty()) { selected = det; extras = prefs.extras(); screen = Screen.Home } else screen = Screen.Picker
             }
             Screen.Picker -> {
                 val det = remember { detectApps(ctx).ifEmpty { KnownApps.map { DetectedApp(it, "") } } }
-                PickerScreen(det, prefs.selected()) { chosen ->
+                val others = remember { detectAllApps(ctx, det.map { it.pkg }.toSet()) }
+                PickerScreen(det, others, prefs.selected(), prefs.extras().map { it.pkg }.toSet()) { chosen, ex ->
                     prefs.save(chosen.map { it.known.id }.toSet())
+                    prefs.saveExtras(ex)
                     selected = chosen
+                    extras = ex
                     screen = Screen.Home
                 }
             }
             Screen.Home -> HomeScreen(rows, error, listState,
+                shortcuts = selected.filter { it.pkg.isNotEmpty() }.map { it.known.name to it.pkg } + extras.map { it.label to it.pkg },
                 onItem = { screen = Screen.Detail(it) },
                 onChange = { screen = Screen.Picker })
             is Screen.Detail -> {

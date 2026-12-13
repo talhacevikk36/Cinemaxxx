@@ -58,4 +58,24 @@ class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("cinemaxx", Context.MODE_PRIVATE)
     fun selected(): Set<String> = sp.getStringSet("apps", emptySet()) ?: emptySet()
     fun save(ids: Set<String>) = sp.edit().putStringSet("apps", ids).apply()
+    fun extras(): List<Extra> = (sp.getStringSet("extras", emptySet()) ?: emptySet()).mapNotNull {
+        val i = it.indexOf('|')
+        if (i < 0) null else Extra(it.substring(i + 1), it.substring(0, i))
+    }
+    fun saveExtras(l: List<Extra>) = sp.edit().putStringSet("extras", l.map { it.pkg + "|" + it.label }.toSet()).apply()
+}
+
+data class Extra(val label: String, val pkg: String)
+
+fun detectAllApps(ctx: Context, exclude: Set<String>): List<Extra> {
+    val pm = ctx.packageManager
+    val found = mutableListOf<ResolveInfo>()
+    for (cat in listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)) {
+        found += pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)
+    }
+    return found
+        .map { Extra(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+        .distinctBy { it.pkg }
+        .filter { it.pkg != ctx.packageName && it.pkg !in exclude }
+        .sortedBy { it.label.lowercase() }
 }

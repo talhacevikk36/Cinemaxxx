@@ -37,6 +37,10 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.focus.onFocusChanged
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -106,43 +110,70 @@ fun SplashScreen(onDone: () -> Unit) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun PickerScreen(apps: List<DetectedApp>, saved: Set<String>, onDone: (List<DetectedApp>) -> Unit) {
-    val chosen = remember { mutableStateListOf<String>().apply { addAll(if (saved.isEmpty()) apps.map { it.known.id } else saved) } }
+fun ToggleCard(name: String, on: Boolean, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.height(80.dp),
+        colors = CardDefaults.colors(containerColor = if (on) Color(0xFF3A2A08) else PANEL,
+            focusedContainerColor = if (on) Color(0xFF5A4210) else Color(0xFF2A2A35)),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, GOLD)),
+            border = Border(BorderStroke(if (on) 2.dp else 0.dp, GOLD))),
+    ) {
+        Box(Modifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.CenterStart) {
+            Column {
+                Txt(name, 20, FontWeight.Bold, maxLines = 1)
+                Txt(if (on) "✓ Seçili" else "Seçilmedi", 13, color = if (on) GOLD else Color.Gray)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun PickerScreen(
+    apps: List<DetectedApp>, others: List<Extra>, savedIds: Set<String>, savedExtras: Set<String>,
+    onDone: (List<DetectedApp>, List<Extra>) -> Unit,
+) {
+    val chosen = remember { mutableStateListOf<String>().apply { addAll(if (savedIds.isEmpty()) apps.map { it.known.id } else savedIds) } }
+    val chosenX = remember { mutableStateListOf<String>().apply { addAll(savedExtras) } }
     Column(Modifier.fillMaxSize().padding(48.dp)) {
-        CinemaxxLogo(0.7f)
-        Spacer(Modifier.height(24.dp))
-        Txt("Hangi platformları birleştirelim?", 30, FontWeight.Bold)
-        Txt("Birleşik kataloğa katılacak uygulamaları seç.", 16, color = Color(0xFFAAAAAA))
-        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                CinemaxxLogo(0.6f)
+                Spacer(Modifier.height(10.dp))
+                Txt("Hangi platformları birleştirelim?", 28, FontWeight.Bold)
+                Txt("Katalogda gösterilecek yayın platformlarını seç.", 15, color = Color(0xFFAAAAAA))
+            }
+            Button(
+                onClick = { onDone(apps.filter { it.known.id in chosen }, others.filter { it.pkg in chosenX }) },
+                enabled = chosen.isNotEmpty(),
+                colors = ButtonDefaults.colors(containerColor = RED, contentColor = Color.White,
+                    focusedContainerColor = GOLD, focusedContentColor = Color.Black),
+            ) { Txt("Devam  ▶", 20, FontWeight.Bold, color = Color.Unspecified) }
+        }
+        Spacer(Modifier.height(16.dp))
         LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(8.dp)) {
             items(apps) { a ->
-                val on = a.known.id in chosen
-                Card(
-                    onClick = { if (on) chosen.remove(a.known.id) else chosen.add(a.known.id) },
-                    modifier = Modifier.height(90.dp),
-                    colors = CardDefaults.colors(containerColor = if (on) Color(0xFF3A2A08) else PANEL,
-                        focusedContainerColor = if (on) Color(0xFF5A4210) else Color(0xFF2A2A35)),
-                    border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, GOLD)),
-                        border = Border(BorderStroke(if (on) 2.dp else 0.dp, GOLD))),
-                ) {
-                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.CenterStart) {
-                        Column {
-                            Txt(a.known.name, 22, FontWeight.Bold)
-                            Txt(if (on) "✓ Seçili" else "Seçilmedi", 14, color = if (on) GOLD else Color.Gray)
-                        }
+                ToggleCard(a.known.name, a.known.id in chosen) {
+                    if (a.known.id in chosen) chosen.remove(a.known.id) else chosen.add(a.known.id)
+                }
+            }
+            if (others.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Txt("Kısayol olarak ekle (isteğe bağlı)", 20, FontWeight.Bold)
+                        Txt("Bunlar katalogda içerik göstermez, ana ekranda tek tuşla açılır.", 14, color = Color(0xFFAAAAAA))
+                    }
+                }
+                items(others) { o ->
+                    ToggleCard(o.label, o.pkg in chosenX) {
+                        if (o.pkg in chosenX) chosenX.remove(o.pkg) else chosenX.add(o.pkg)
                     }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { onDone(apps.filter { it.known.id in chosen }) },
-            enabled = chosen.isNotEmpty(),
-            colors = ButtonDefaults.colors(containerColor = RED, contentColor = Color.White,
-                focusedContainerColor = GOLD, focusedContentColor = Color.Black),
-        ) { Txt("Devam  ▶", 20, FontWeight.Bold, color = Color.Unspecified) }
     }
 }
 
@@ -150,7 +181,7 @@ fun PickerScreen(apps: List<DetectedApp>, saved: Set<String>, onDone: (List<Dete
 @Composable
 fun HomeScreen(
     rows: List<Pair<String, List<Item>>>?, error: String?, listState: LazyListState,
-    onItem: (Item) -> Unit, onChange: () -> Unit,
+    shortcuts: List<Pair<String, String>>, onItem: (Item) -> Unit, onChange: () -> Unit,
 ) {
     if (rows == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -166,56 +197,85 @@ fun HomeScreen(
         }
         return
     }
-    val hero = rows.firstOrNull()?.second?.firstOrNull { it.backdrop != null }
+    val ctx = LocalContext.current
+    var featured by remember { mutableStateOf(rows.firstOrNull()?.second?.firstOrNull { it.backdrop != null }) }
     val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    LaunchedEffect(Unit) { delay(400); runCatching { fr.requestFocus() } }
 
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
-        item {
-            Box(Modifier.fillMaxWidth().height(430.dp)) {
-                AsyncImage(Tmdb.img(hero?.backdrop, "w1280"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(BG, BG.copy(alpha = 0.6f), Color.Transparent))))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, BG))))
-                Box(Modifier.padding(start = 48.dp, top = 24.dp)) { CinemaxxLogo(0.6f) }
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 32.dp).width(560.dp)) {
-                    if (hero != null) {
-                        Txt(hero.title, 40, FontWeight.Bold, maxLines = 2)
-                        Txt("★ %.1f   •   %s".format(hero.rating, hero.year), 16, color = GOLD)
-                        Spacer(Modifier.height(8.dp))
-                        Txt(hero.overview, 16, color = Color(0xFFDDDDDD), maxLines = 3)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (hero != null) Button(
-                            onClick = { onItem(hero) }, modifier = Modifier.focusRequester(fr),
-                            colors = ButtonDefaults.colors(containerColor = RED, contentColor = Color.White,
-                                focusedContainerColor = GOLD, focusedContentColor = Color.Black),
-                        ) { Txt("▶  Detaylar", 18, FontWeight.Bold, color = Color.Unspecified) }
-                        Button(onClick = onChange) { Txt("Platformlar", 18, color = Color.Unspecified) }
-                    }
+    Box(Modifier.fillMaxSize()) {
+        Crossfade(featured, animationSpec = tween(600), label = "bg") { f ->
+            AsyncImage(Tmdb.img(f?.backdrop, "w1280"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Box(Modifier.fillMaxSize().background(
+            Brush.horizontalGradient(listOf(BG, BG.copy(alpha = 0.75f), Color.Transparent), endX = 1400f)))
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(0.35f to Color.Transparent, 0.62f to BG.copy(alpha = 0.92f), 1f to BG)))
+
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                CinemaxxLogo(0.55f)
+                Spacer(Modifier.weight(1f))
+                Button(onClick = onChange) { Txt("Platformlar", 16, color = Color.Unspecified) }
+            }
+            Column(Modifier.padding(start = 48.dp).height(170.dp).width(640.dp), verticalArrangement = Arrangement.Bottom) {
+                featured?.let { f ->
+                    Txt(f.title, 34, FontWeight.Bold, maxLines = 2)
+                    Txt((if (f.isTv) "DİZİ" else "FİLM") + "   ★ %.1f   •   %s".format(f.rating, f.year), 15, color = GOLD)
+                    Spacer(Modifier.height(6.dp))
+                    Txt(f.overview, 14, color = Color(0xFFDDDDDD), maxLines = 3)
                 }
             }
-        }
-        items(rows) { (title, list) ->
-            Txt(title, 22, FontWeight.Bold, modifier = Modifier.padding(start = 48.dp, top = 16.dp, bottom = 8.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(list) { it ->
-                    Column(Modifier.width(160.dp)) {
-                        Card(onClick = { onItem(it) },
-                            scale = CardDefaults.scale(focusedScale = 1.1f),
-                            border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, GOLD)))) {
-                            AsyncImage(Tmdb.img(it.poster), it.title, Modifier.size(160.dp, 240.dp), contentScale = ContentScale.Crop)
+            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (shortcuts.isNotEmpty()) item {
+                    Txt("Uygulamalarım", 18, FontWeight.Bold, modifier = Modifier.padding(start = 48.dp, top = 8.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(shortcuts) { (name, pkg) ->
+                            Card(onClick = { launchApp(ctx, pkg) }, modifier = Modifier.size(150.dp, 52.dp),
+                                colors = CardDefaults.colors(containerColor = PANEL, focusedContainerColor = Color(0xFF2A2A35)),
+                                scale = CardDefaults.scale(focusedScale = 1.08f),
+                                border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, GOLD)))) {
+                                Box(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                                    Txt(name, 15, FontWeight.Bold, maxLines = 1)
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Txt(it.title, 14, maxLines = 1)
                     }
                 }
+                itemsIndexed(rows) { ri, row ->
+                    Txt(row.first, 18, FontWeight.Bold, modifier = Modifier.padding(start = 48.dp, top = 8.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(row.second) { ci, m ->
+                            Column(Modifier.width(150.dp)) {
+                                Card(
+                                    onClick = { onItem(m) },
+                                    modifier = Modifier
+                                        .then(if (ri == 0 && ci == 0) Modifier.focusRequester(fr) else Modifier)
+                                        .onFocusChanged { st -> if (st.hasFocus) featured = m },
+                                    scale = CardDefaults.scale(focusedScale = 1.1f),
+                                    border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, GOLD))),
+                                ) {
+                                    Box {
+                                        AsyncImage(Tmdb.img(m.poster), m.title, Modifier.size(150.dp, 225.dp), contentScale = ContentScale.Crop)
+                                        Box(Modifier.align(Alignment.TopEnd).padding(6.dp)
+                                            .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                            Txt("★ %.1f".format(m.rating), 11, FontWeight.Bold, color = GOLD)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Txt(m.title, 13, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Txt("This product uses the TMDB API but is not endorsed or certified by TMDB.", 12, color = Color.Gray,
+                        modifier = Modifier.padding(start = 48.dp, top = 20.dp))
+                }
             }
-        }
-        item {
-            Txt("This product uses the TMDB API but is not endorsed or certified by TMDB.", 12, color = Color.Gray,
-                modifier = Modifier.padding(start = 48.dp, top = 24.dp))
         }
     }
 }
